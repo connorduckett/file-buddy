@@ -1,0 +1,256 @@
+import AppKit
+import SwiftUI
+import ServiceManagement
+
+@MainActor
+final class WidgetModel: ObservableObject {
+    enum Phase: Equatable { case idle, hovering, choosing, converting, done, failed }
+
+    @Published var phase: Phase = .idle
+    @Published var expanded = false
+    @Published var files: [URL] = []
+    @Published var category: FileCategory?
+    @Published var hovered: String?
+    @Published var progress: Double = 0
+    @Published var status = ""
+    @Published var results: [URL] = []
+    @Published var errorMessage = ""
+    @Published var rejected = false
+    @Published var launchAtLogin = SMAppService.mainApp.status == .enabled
+    /// Last mouse position while dragging the widget around.
+    var lastMouse: NSPoint?
+
+    weak var window: WidgetWindow?
+    private let converter = Converter()
+    private var collapseToken = 0
+    private var resetToken = 0
+
+    // Ring geometry — shared by the view (to draw) and drag hit-testing (to pick a tile).
+    static let ringRadius: CGFloat = 138
+    static let tileSize: CGFloat = 74
+
+    var targets: [TargetFormat] { category?.targets(for: files.first) ?? [] }
+
+    func tileOffset(index: Int, count: Int) -> CGSize {
+        let angle = -Double.pi / 2 + 2 * Double.pi * Double(index) / Double(max(count, 1))
+        return CGSize(width: cos(angle) * Self.ringRadius, height: sin(angle) * Self.ringRadius)
+    }
+
+    /// `point` is in SwiftUI-style coordinates (origin top-left) of a view of `size`.
+    func target(at point: CGPoint, in size: CGSize) -> TargetFormat? {
+        let list = targets
+        let center = CGPoint(x: size.width / 2, y: size.height / 2)
+        let half = Self.tileSize / 2 + 8
+        for (i, t) in list.enumerated() {
+            let o = tileOffset(index: i, count: list.count)
+            if abs(point.x - (center.x + o.width)) < half && abs(point.y - (center.y + o.height)) < half {
+                return t
+            }
+        }
+        return nil
+    }
+
+    // MARK: - Drag & drop (called by DropContainerView)
+
+    func dragEntered(urls: [URL]) -> NSDragOperation {
+        guard phase != .converting else { return [] }
+        collapseToken += 1
+        if phase == .hovering && !files.isEmpty { return .copy }
+
+        let accepted = accept(urls)
+        guard !accepted.isEmpty else {
+            flashReject()
+            return []
+        }
+        files = accepted
+        phase = .hovering
+        hovered = nil
+        expand()
+        return .copy
+    }
+
+    func dragMoved(point: CGPoint, size: CGSize) -> NSDragOperation {
+        guard phase == .hovering || phase == .choosing else { return [] }
+        let id = target(at: point, in: size)?.id
+        if id != hovered {
+            withAnimation(.spring(response: 0.25, dampingFraction: 0.7)) { hovered = id }
+            if id != nil { NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now) }
+        }
+        return .copy
+    }
+
+    func dragExited() {
+        guard phase == .hovering else { return }
+        hovered = nil
+        collapseToken += 1
+        let token = collapseToken
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+            guard let self, self.collapseToken == token, self.phase == .hovering else { return }
+            self.reset()
+        }
+    }
+
+    func dragDropped(point: CGPoint, size: CGSize) -> Bool {
+        guard phase == .hovering else { return false }
+        if let t = target(at: point, in: size) {
+            start(t)
+        } else {
+            // Dropped on the middle: stay open so a format can be clicked.
+            phase = .choosing
+            hovered = nil
+        }
+        return true
+    }
+
+    /// Keeps only files of the same kind as the first recognised one.
+    private func accept(_ urls: [URL]) -> [URL] {
+        guard let first = urls.first(where: { FileCategory.detect($0) != nil }),
+              let cat = FileCategory.detect(first) else { return [] }
+        category = cat
+        return urls.filter { FileCategory.detect($0) == cat }
+    }
+
+    private func flashReject() {
+        withAnimation(.default) { rejected = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+            withAnimation(.default) { self?.rejected = false }
+        }
+    }
+
+    // MARK: - Clicks
+
+    func chooseFiles() {
+        NSApp.activate(ignoringOtherApps: true)
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = false
+        panel.message = "Choose files to convert"
+        guard panel.runModal() == .OK else { return }
+        open(panel.urls)
+    }
+
+    /// Shows the format ring for files that arrived without a drag (open panel, Open With…).
+    func open(_ urls: [URL]) {
+        guard phase != .converting else { return }
+        let accepted = accept(urls)
+        guard !accepted.isEmpty else { flashReject(); return }
+        files = accepted
+        phase = .choosing
+        hovered = nil
+        expand()
+    }
+
+    func centerTapped() {
+        switch phase {
+        case .idle: chooseFiles()
+        case .choosing, .hovering: reset()
+        case .done: revealResults()
+        case .failed: showError()
+        case .converting: break
+        }
+    }
+
+    func revealResults() {
+        guard !results.isEmpty else { return }
+        NSWorkspace.shared.activateFileViewerSelecting(results)
+        reset()
+    }
+
+    func showError() {
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = "Conversion failed"
+        alert.informativeText = errorMessage
+        alert.alertStyle = .warning
+        alert.runModal()
+        reset()
+    }
+
+    func cancelConversion() { converter.cancel() }
+
+    // MARK: - Converting
+
+    func start(_ target: TargetFormat) {
+        guard let category, !files.isEmpty else { return }
+        let files = self.files
+        phase = .converting
+        hovered = nil
+        progress = 0
+        status = files.count > 1 ? "1 of \(files.count)" : "Converting"
+        collapse()
+
+        let converter = self.converter
+        Task { [weak self] in
+            do {
+                let outputs = try await Task.detached(priority: .userInitiated) {
+                    try await converter.convert(files: files, category: category, target: target) { p, i in
+                        Task { @MainActor in
+                            guard let self else { return }
+                            self.progress = p
+                            if files.count > 1 { self.status = "\(i + 1) of \(files.count)" }
+                        }
+                    }
+                }.value
+                self?.finish(outputs)
+            } catch ConversionError.cancelled {
+                self?.reset()
+            } catch {
+                self?.fail(error.localizedDescription)
+            }
+        }
+    }
+
+    private func finish(_ outputs: [URL]) {
+        results = outputs
+        progress = 1
+        status = outputs.count == 1 ? outputs[0].lastPathComponent : "\(outputs.count) files saved"
+        withAnimation(.spring(response: 0.4, dampingFraction: 0.6)) { phase = .done }
+        NSSound(named: "Glass")?.play()
+        scheduleReset(after: 8)
+    }
+
+    private func fail(_ message: String) {
+        errorMessage = message
+        status = "Failed — click for details"
+        withAnimation(.spring(response: 0.4, dampingFraction: 0.6)) { phase = .failed }
+        NSSound(named: "Basso")?.play()
+        scheduleReset(after: 20)
+    }
+
+    private func scheduleReset(after seconds: Double) {
+        resetToken += 1
+        let token = resetToken
+        let phaseAtSchedule = phase
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self] in
+            guard let self, self.resetToken == token, self.phase == phaseAtSchedule else { return }
+            self.reset()
+        }
+    }
+
+    // MARK: - Expand / collapse
+
+    private func expand() {
+        window?.setExpanded(true)
+        withAnimation(.spring(response: 0.38, dampingFraction: 0.72)) { expanded = true }
+    }
+
+    private func collapse() {
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { expanded = false }
+        collapseToken += 1
+        let token = collapseToken
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+            guard let self, self.collapseToken == token, !self.expanded else { return }
+            self.window?.setExpanded(false)
+        }
+    }
+
+    func reset() {
+        resetToken += 1
+        phase = .idle
+        hovered = nil
+        files = []
+        results = []
+        status = ""
+        collapse()
+    }
+}

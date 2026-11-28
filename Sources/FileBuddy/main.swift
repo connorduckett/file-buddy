@@ -1,0 +1,77 @@
+import AppKit
+
+// Command-line mode, handy for testing and scripting:
+//   FileBuddy --convert <format-id> <file> [file...]     e.g. --convert audio.mp3 song.wav
+//   FileBuddy --formats                                   lists format ids
+let args = CommandLine.arguments
+if args.count > 1, args[1] == "--convert" || args[1] == "--formats" {
+    CLI.run(Array(args.dropFirst()))
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var window: WidgetWindow?
+    private var model: WidgetModel?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        MainActor.assumeIsolated {
+            let model = WidgetModel()
+            let window = WidgetWindow(model: model)
+            self.model = model
+            window.orderFrontRegardless()
+            self.window = window
+        }
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        MainActor.assumeIsolated {
+            window?.orderFrontRegardless()
+            model?.open(urls)
+        }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        window?.orderFrontRegardless()
+        return false
+    }
+}
+
+let app = NSApplication.shared
+let delegate = AppDelegate()
+app.delegate = delegate
+app.setActivationPolicy(.accessory)
+app.run()
+
+enum CLI {
+    static func run(_ args: [String]) -> Never {
+        if args.first == "--formats" {
+            for cat in FileCategory.allCases {
+                print("\(cat.rawValue): " + cat.targets.map(\.id).joined(separator: "  "))
+            }
+            exit(0)
+        }
+        guard args.count >= 3, args[0] == "--convert", let target = TargetFormat.find(args[1]) else {
+            fputs("usage: FileBuddy --convert <format-id> <file>...   |   FileBuddy --formats\n", stderr)
+            exit(2)
+        }
+        let files = args.dropFirst(2).map { URL(fileURLWithPath: $0).standardizedFileURL }
+        guard let category = files.first.flatMap(FileCategory.detect) else {
+            fputs("Unsupported file type: \(files.first?.path ?? "")\n", stderr)
+            exit(2)
+        }
+        guard target.id.hasPrefix(category.rawValue + ".") else {
+            fputs("\(target.id) isn't offered for \(category.rawValue) files.\n", stderr)
+            exit(2)
+        }
+        Task.detached {
+            do {
+                let outs = try await Converter().convert(files: files, category: category, target: target) { _, _ in }
+                outs.forEach { print($0.path) }
+                exit(0)
+            } catch {
+                fputs("Error: \(error.localizedDescription)\n", stderr)
+                exit(1)
+            }
+        }
+        dispatchMain()
+    }
+}
