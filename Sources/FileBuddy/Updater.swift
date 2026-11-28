@@ -67,7 +67,7 @@ enum Updater {
         return Release(version: version, notes: json["body"] as? String ?? "", assetURL: assetURL, pageURL: page)
     }
 
-    /// Downloads the release, then swaps the app bundle once this process quits and relaunches it.
+    /// Downloads the release and starts a helper that swaps the app bundle once this process quits, then relaunches it.
     static func install(_ release: Release) async throws {
         let appURL = Bundle.main.bundleURL
         guard appURL.pathExtension == "app" else { throw UpdateError.notInstalledAsApp }
@@ -108,7 +108,7 @@ enum Updater {
         swapper.arguments = ["-c", script, "sh", String(ProcessInfo.processInfo.processIdentifier),
                              newApp.path, appURL.path, staging.path]
         try swapper.run()
-        await MainActor.run { NSApp.terminate(nil) }
+        // The caller quits the app; the swap happens as soon as it does.
     }
 
     static func isNewer(_ a: String, than b: String) -> Bool {

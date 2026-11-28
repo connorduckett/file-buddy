@@ -66,6 +66,7 @@ The same converter works from the terminal:
 ```bash
 .build/release/FileBuddy --formats
 .build/release/FileBuddy --check-updates
+"/Applications/File Buddy.app/Contents/MacOS/FileBuddy" --update   # update from Terminal
 .build/release/FileBuddy --convert audio.mp3 song.wav
 .build/release/FileBuddy --convert image.pdf scan1.jpg scan2.jpg
 ```

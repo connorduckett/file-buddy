@@ -220,7 +220,8 @@ final class WidgetModel: ObservableObject {
         status = "Updating to \(release.version)…"
         Task {
             do {
-                try await Updater.install(release)   // quits and relaunches on success
+                try await Updater.install(release)
+                NSApp.terminate(nil)   // the helper swaps in the new version and relaunches
             } catch {
                 isUpdating = false
                 status = ""

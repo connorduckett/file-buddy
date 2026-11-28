@@ -22,8 +22,10 @@ if git rev-parse "v$NEW" >/dev/null 2>&1; then
 fi
 
 echo "$NEW" > VERSION
-git add VERSION
-git commit -q -m "Release v$NEW"
+if [[ -n "$(git status --porcelain VERSION)" ]]; then
+  git add VERSION
+  git commit -q -m "Release v$NEW"
+fi
 ./scripts/build-app.sh
 
 ZIP=build/File-Buddy.zip

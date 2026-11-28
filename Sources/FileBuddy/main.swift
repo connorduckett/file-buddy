@@ -4,7 +4,7 @@ import AppKit
 //   FileBuddy --convert <format-id> <file> [file...]     e.g. --convert audio.mp3 song.wav
 //   FileBuddy --formats                                   lists format ids
 let args = CommandLine.arguments
-if args.count > 1, ["--convert", "--formats", "--check-updates"].contains(args[1]) {
+if args.count > 1, ["--convert", "--formats", "--check-updates", "--update"].contains(args[1]) {
     CLI.run(Array(args.dropFirst()))
 }
 
@@ -49,6 +49,17 @@ enum CLI {
                 print("\(cat.rawValue): " + cat.targets.map(\.id).joined(separator: "  "))
             }
             exit(0)
+        }
+        if args.first == "--update" {
+            Task.detached {
+                do {
+                    guard let r = try await Updater.checkForUpdate() else { print("Up to date (\(Updater.currentVersion))"); exit(0) }
+                    print("Updating \(Updater.currentVersion) → \(r.version)…")
+                    try await Updater.install(r)
+                    exit(0)
+                } catch { fputs("Error: \(error.localizedDescription)\n", stderr); exit(1) }
+            }
+            dispatchMain()
         }
         if args.first == "--check-updates" {
             print("Installed: \(Updater.currentVersion)")
