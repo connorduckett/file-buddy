@@ -116,6 +116,18 @@ struct WidgetView: View {
             }
         }
         .frame(width: 84, height: 84)
+        .overlay(alignment: .topTrailing) {
+            if model.availableUpdate != nil && model.phase == .idle {
+                Image(systemName: "arrow.down.circle.fill")
+                    .font(.system(size: 22, weight: .bold))
+                    .symbolRenderingMode(.palette)
+                    .foregroundStyle(.white, Color(red: 1.0, green: 0.35, blue: 0.3))
+                    .background(Circle().fill(.white).padding(2))
+                    .offset(x: 8, y: -8)
+                    .help("A new version is available — right-click to update")
+                    .onTapGesture { if let u = model.availableUpdate { model.promptToInstall(u) } }
+            }
+        }
         .scaleEffect(model.phase == .hovering && model.hovered == nil ? 1.08 : 1)
         .rotationEffect(.degrees(model.rejected ? 10 : 0))
         .animation(.spring(response: 0.3, dampingFraction: 0.35), value: model.rejected)
@@ -165,6 +177,13 @@ struct WidgetView: View {
                 model.launchAtLogin = SMAppService.mainApp.status == .enabled
             }))
         Divider()
+        if let update = model.availableUpdate {
+            Button("Update to \(update.version)…") { model.promptToInstall(update) }
+        } else {
+            Button("Check for Updates…") { model.checkForUpdates(userInitiated: true) }
+        }
+        Text("Version \(Updater.currentVersion)")
+        Divider()
         Button("Quit File Buddy") { NSApp.terminate(nil) }
     }
 
@@ -178,7 +197,10 @@ struct WidgetView: View {
 
     private var captionLines: (String, String?) {
         switch model.phase {
-        case .idle: return ("File Buddy", nil)
+        case .idle:
+            if model.isUpdating { return (model.status, nil) }
+            if let u = model.availableUpdate { return ("File Buddy", "Update \(u.version) available") }
+            return ("File Buddy", nil)
         case .hovering: return (fileSummary, "Drag onto a format")
         case .choosing: return (fileSummary, "Click a format · click icon to cancel")
         case .converting: return (model.status, nil)

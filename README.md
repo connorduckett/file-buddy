@@ -42,12 +42,30 @@ Drag a file onto the widget and it opens into a ring of formats that fit that ki
 
 File Buddy has no Dock icon or menu bar item. You quit it from the right-click menu.
 
+## Updates
+
+Right-click the widget and choose **Check for Updates…**. File Buddy also checks by itself at launch and once a day. When a newer version is out, a red download badge appears on the icon. Click **Update Now** and File Buddy downloads the new version, replaces itself and reopens.
+
+Updates come from this repo's [GitHub Releases](https://github.com/connorduckett/file-buddy/releases). To publish one:
+
+```bash
+./scripts/release.sh 1.2.0                       # notes generated from commits
+./scripts/release.sh 1.2.0 "Added WebP support"  # or write your own notes
+```
+
+This sets the version, builds the app, tags `v1.2.0`, pushes, and creates a release with `File-Buddy.zip` attached. Commit your changes before running it.
+
+**While the repo is private,** a Mac can only see updates if it's signed in to GitHub with access to the repo (`gh auth login`), or if `GITHUB_TOKEN` is set. To let anyone update, make the repo public, or move the releases to a separate public repo and change `Updater.repo`.
+
+After an update, macOS may ask again for access to folders like Desktop or Downloads. If you use **Open at Login**, turn it off and on again. This happens because the app isn't signed with an Apple Developer ID.
+
 ## Command line
 
 The same converter works from the terminal:
 
 ```bash
 .build/release/FileBuddy --formats
+.build/release/FileBuddy --check-updates
 .build/release/FileBuddy --convert audio.mp3 song.wav
 .build/release/FileBuddy --convert image.pdf scan1.jpg scan2.jpg
 ```
@@ -62,7 +80,10 @@ Sources/FileBuddy/
   WidgetModel.swift   widget state, drag/drop logic
   WidgetWindow.swift  borderless window + drop target
   WidgetView.swift    SwiftUI widget and format ring
+  Updater.swift       GitHub Releases update check + install
 scripts/
   build-app.sh        builds the .app bundle
   make-icon.swift     draws the app icon
+  release.sh          publishes a new version to GitHub Releases
+VERSION               current version number
 ```

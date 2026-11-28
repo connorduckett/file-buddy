@@ -4,7 +4,7 @@ import AppKit
 //   FileBuddy --convert <format-id> <file> [file...]     e.g. --convert audio.mp3 song.wav
 //   FileBuddy --formats                                   lists format ids
 let args = CommandLine.arguments
-if args.count > 1, args[1] == "--convert" || args[1] == "--formats" {
+if args.count > 1, ["--convert", "--formats", "--check-updates"].contains(args[1]) {
     CLI.run(Array(args.dropFirst()))
 }
 
@@ -17,6 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let model = WidgetModel()
             let window = WidgetWindow(model: model)
             self.model = model
+            model.startAutomaticUpdateChecks()
             window.orderFrontRegardless()
             self.window = window
         }
@@ -48,6 +49,17 @@ enum CLI {
                 print("\(cat.rawValue): " + cat.targets.map(\.id).joined(separator: "  "))
             }
             exit(0)
+        }
+        if args.first == "--check-updates" {
+            print("Installed: \(Updater.currentVersion)")
+            Task.detached {
+                do {
+                    if let r = try await Updater.checkForUpdate() { print("Update available: \(r.version)  \(r.assetURL)") }
+                    else { print("Up to date") }
+                    exit(0)
+                } catch { fputs("Error: \(error.localizedDescription)\n", stderr); exit(1) }
+            }
+            dispatchMain()
         }
         guard args.count >= 3, args[0] == "--convert", let target = TargetFormat.find(args[1]) else {
             fputs("usage: FileBuddy --convert <format-id> <file>...   |   FileBuddy --formats\n", stderr)

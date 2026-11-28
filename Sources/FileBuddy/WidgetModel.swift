@@ -17,6 +17,8 @@ final class WidgetModel: ObservableObject {
     @Published var errorMessage = ""
     @Published var rejected = false
     @Published var launchAtLogin = SMAppService.mainApp.status == .enabled
+    @Published var availableUpdate: Release?
+    @Published var isUpdating = false
     /// Last mouse position while dragging the widget around.
     var lastMouse: NSPoint?
 
@@ -167,6 +169,73 @@ final class WidgetModel: ObservableObject {
     }
 
     func cancelConversion() { converter.cancel() }
+
+    // MARK: - Updates
+
+    private var updateTimer: Timer?
+
+    /// Checks quietly now and once a day; a found update shows a badge on the icon.
+    func startAutomaticUpdateChecks() {
+        checkForUpdates(userInitiated: false)
+        updateTimer = Timer.scheduledTimer(withTimeInterval: 24 * 60 * 60, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.checkForUpdates(userInitiated: false) }
+        }
+    }
+
+    func checkForUpdates(userInitiated: Bool) {
+        Task {
+            do {
+                let release = try await Updater.checkForUpdate()
+                availableUpdate = release
+                guard userInitiated else { return }
+                if let release { promptToInstall(release) } else {
+                    alert("You're up to date", "File Buddy \(Updater.currentVersion) is the newest version.")
+                }
+            } catch {
+                if userInitiated { alert("Couldn't check for updates", error.localizedDescription) }
+            }
+        }
+    }
+
+    func promptToInstall(_ release: Release) {
+        NSApp.activate(ignoringOtherApps: true)
+        let a = NSAlert()
+        a.messageText = "File Buddy \(release.version) is available"
+        let notes = release.notes.trimmingCharacters(in: .whitespacesAndNewlines)
+        a.informativeText = "You have version \(Updater.currentVersion)."
+            + (notes.isEmpty ? "" : "\n\nWhat's new:\n" + String(notes.prefix(800)))
+        a.addButton(withTitle: "Update Now")
+        a.addButton(withTitle: "Later")
+        a.addButton(withTitle: "View on GitHub")
+        switch a.runModal() {
+        case .alertFirstButtonReturn: install(release)
+        case .alertThirdButtonReturn: NSWorkspace.shared.open(release.pageURL)
+        default: break
+        }
+    }
+
+    private func install(_ release: Release) {
+        guard !isUpdating else { return }
+        isUpdating = true
+        status = "Updating to \(release.version)…"
+        Task {
+            do {
+                try await Updater.install(release)   // quits and relaunches on success
+            } catch {
+                isUpdating = false
+                status = ""
+                alert("Update failed", error.localizedDescription)
+            }
+        }
+    }
+
+    private func alert(_ title: String, _ message: String) {
+        NSApp.activate(ignoringOtherApps: true)
+        let a = NSAlert()
+        a.messageText = title
+        a.informativeText = message
+        a.runModal()
+    }
 
     // MARK: - Converting
 

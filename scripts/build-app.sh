@@ -4,6 +4,8 @@ set -euo pipefail
 cd "${0:A:h}/.."
 
 APP="build/File Buddy.app"
+VERSION=$(cat VERSION 2>/dev/null || echo 1.0.0)
+BUILD=$(git rev-list --count HEAD 2>/dev/null || echo 1)
 swift build -c release
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
@@ -30,8 +32,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleExecutable</key><string>FileBuddy</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>1.0</string>
-  <key>CFBundleVersion</key><string>1</string>
+  <key>CFBundleShortVersionString</key><string>$VERSION</string>
+  <key>CFBundleVersion</key><string>$BUILD</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSUIElement</key><true/>
   <key>NSHighResolutionCapable</key><true/>
@@ -45,7 +47,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 PLIST
 
 codesign --force --sign - "$APP"
-echo "Built $APP"
+echo "Built $APP (version $VERSION)"
 
 if [[ "${1:-}" == "--install" ]]; then
   pkill -x FileBuddy 2>/dev/null || true
