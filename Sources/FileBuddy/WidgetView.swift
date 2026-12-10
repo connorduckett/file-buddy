@@ -42,7 +42,7 @@ struct WidgetView: View {
 
     /// Thin spokes between neighbouring formats, fading out at both ends.
     private var dividers: some View {
-        let count = model.targets.count
+        let count = model.ringTargets.count
         let inner: CGFloat = 100, outer: CGFloat = 194
         return ZStack {
             if count > 1 {
@@ -58,14 +58,15 @@ struct WidgetView: View {
         }
         .scaleEffect(model.expanded ? 1 : 0.3)
         .opacity(model.expanded ? 1 : 0)
-        .animation(.spring(response: 0.45, dampingFraction: 0.8).delay(model.expanded ? 0.08 : 0), value: model.expanded)
+        .animation(model.expanded ? .spring(response: 0.45, dampingFraction: 0.8).delay(0.08)
+                                  : .easeIn(duration: WidgetModel.collapseDuration), value: model.expanded)
         .allowsHitTesting(false)
     }
 
     // MARK: Format ring
 
     private var ring: some View {
-        let targets = model.targets
+        let targets = model.ringTargets
         return ZStack {
             ForEach(Array(targets.enumerated()), id: \.element.id) { index, target in
                 let offset = model.tileOffset(index: index, count: targets.count)
@@ -81,7 +82,8 @@ struct WidgetView: View {
                     .offset(model.expanded ? offset : .zero)
                     .scaleEffect(model.expanded ? 1 : 0.3)
                     .opacity(model.expanded ? 1 : 0)
-                    .animation(.spring(response: 0.42, dampingFraction: 0.68).delay(model.expanded ? Double(index) * 0.025 : 0),
+                    .animation(model.expanded ? .spring(response: 0.42, dampingFraction: 0.68).delay(Double(index) * 0.025)
+                                              : .easeIn(duration: WidgetModel.collapseDuration),
                                value: model.expanded)
                     .allowsHitTesting(model.expanded)
             }

@@ -8,6 +8,9 @@ final class WidgetModel: ObservableObject {
 
     @Published var phase: Phase = .idle
     @Published var expanded = false
+    /// Formats drawn in the ring. Kept until the ring has fully folded away, so clearing
+    /// `files` mid-animation doesn't yank the tiles out (which left glass leftovers on screen).
+    @Published var ringTargets: [TargetFormat] = []
     @Published var files: [URL] = []
     @Published var category: FileCategory?
     @Published var hovered: String?
@@ -301,17 +304,33 @@ final class WidgetModel: ObservableObject {
 
     // MARK: - Expand / collapse
 
+    static let collapseDuration = 0.2
+
     private func expand() {
+        collapseToken += 1
         window?.setExpanded(true)
-        withAnimation(.spring(response: 0.38, dampingFraction: 0.72)) { expanded = true }
+        let fresh = ringTargets.isEmpty
+        ringTargets = targets
+        if fresh {
+            // Insert the tiles folded up first, then animate them out on the next pass.
+            DispatchQueue.main.async { [weak self] in
+                withAnimation(.spring(response: 0.38, dampingFraction: 0.72)) { self?.expanded = true }
+            }
+        } else {
+            withAnimation(.spring(response: 0.38, dampingFraction: 0.72)) { expanded = true }
+        }
     }
 
     private func collapse() {
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { expanded = false }
+        withAnimation(.easeIn(duration: Self.collapseDuration)) { expanded = false }
         collapseToken += 1
         let token = collapseToken
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+        // Wait until the fold-in has finished, then remove the tiles and shrink the window.
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.collapseDuration + 0.08) { [weak self] in
             guard let self, self.collapseToken == token, !self.expanded else { return }
+            var t = Transaction()
+            t.disablesAnimations = true
+            withTransaction(t) { self.ringTargets = [] }
             self.window?.setExpanded(false)
         }
     }
