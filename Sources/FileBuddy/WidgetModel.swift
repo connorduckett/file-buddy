@@ -19,6 +19,8 @@ final class WidgetModel: ObservableObject {
     @Published var launchAtLogin = SMAppService.mainApp.status == .enabled
     @Published var availableUpdate: Release?
     @Published var isUpdating = false
+    @Published var hotKey = HotKeyChoice.saved
+    @Published var onlyWhenSummoned = WidgetWindow.onlyWhenSummoned
     /// Last mouse position while dragging the widget around.
     var lastMouse: NSPoint?
 
@@ -322,5 +324,51 @@ final class WidgetModel: ObservableObject {
         results = []
         status = ""
         collapse()
+        // A summoned widget heads home once the ring has folded away.
+        let token = resetToken
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+            guard let self, self.resetToken == token, self.phase == .idle else { return }
+            self.window?.sendHome()
+        }
+    }
+
+    // MARK: - Shortcut
+
+    private var summonToken = 0
+
+    func setUpHotKey() {
+        HotKey.onPress = { [weak self] in self?.hotKeyPressed() }
+        HotKey.register(hotKey)
+    }
+
+    func hotKeyPressed() {
+        guard let window, !expanded, phase != .hovering, phase != .choosing else { return }
+        if window.isSummoned && phase == .idle {
+            window.sendHome()
+            return
+        }
+        window.summon(to: NSEvent.mouseLocation)
+        // If nothing gets dropped on it, it goes back on its own.
+        summonToken += 1
+        let token = summonToken
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
+            guard let self, self.summonToken == token, self.phase == .idle else { return }
+            self.window?.sendHome()
+        }
+    }
+
+    func choose(hotKey choice: HotKeyChoice) {
+        hotKey = choice
+        HotKeyChoice.saved = choice
+        if !HotKey.register(choice) {
+            alert("\(choice.title) is taken", "Another app is already using \(choice.title). Pick a different shortcut.")
+        }
+        if choice == .off && onlyWhenSummoned { setOnlyWhenSummoned(false) }
+    }
+
+    func setOnlyWhenSummoned(_ on: Bool) {
+        onlyWhenSummoned = on
+        WidgetWindow.onlyWhenSummoned = on
+        window?.applyVisibility()
     }
 }

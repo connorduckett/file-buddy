@@ -166,6 +166,15 @@ struct WidgetView: View {
             })) {
             ForEach(WidgetLevel.allCases, id: \.rawValue) { Text($0.title).tag($0.rawValue) }
         }
+        Picker("Shortcut to Summon", selection: Binding(
+            get: { model.hotKey },
+            set: { model.choose(hotKey: $0) })) {
+            ForEach(HotKeyChoice.allCases, id: \.self) { Text($0.title).tag($0) }
+        }
+        Toggle("Only Show When Summoned", isOn: Binding(
+            get: { model.onlyWhenSummoned },
+            set: { model.setOnlyWhenSummoned($0) }))
+            .disabled(model.hotKey == .off)
         Toggle("Open at Login", isOn: Binding(
             get: { model.launchAtLogin },
             set: { on in

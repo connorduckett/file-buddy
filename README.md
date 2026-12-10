@@ -19,7 +19,9 @@ Drag a file onto the widget and it opens into a ring of formats that fit that ki
 - **Drag the icon** to move the widget. It remembers where you put it.
 - **Drop several files** of the same kind to convert them all. Several photos converted to PDF become one PDF with one page each.
 - When it finishes, the icon turns green. Click it to show the file in Finder.
-- **Right-click the icon** for: Choose Files, Cancel Conversion, window position (Always on Top / Normal / On Desktop), Open at Login, Quit.
+- **Summon it with a shortcut.** Press **⌃⌥F** (Control-Option-F) while holding a file. File Buddy pops up right under your cursor, ready for the drop. When the conversion finishes, it goes back to its spot. If you don't drop anything, press the shortcut again or wait 8 seconds and it goes back by itself. You can switch to ⌃⌥Space or ⌃⌥D, or turn the shortcut off, from the right-click menu.
+- **Only Show When Summoned** (right-click menu) keeps the widget hidden until you press the shortcut. Opening File Buddy from Finder or Spotlight also brings it back.
+- **Right-click the icon** for: Choose Files, Cancel Conversion, window position (Always on Top / Normal / On Desktop), Shortcut to Summon, Only Show When Summoned, Open at Login, Check for Updates, Quit.
 
 ### Conversion details
 
@@ -82,6 +84,7 @@ Sources/FileBuddy/
   WidgetWindow.swift  borderless window + drop target
   WidgetView.swift    SwiftUI widget and format ring
   Updater.swift       GitHub Releases update check + install
+  HotKey.swift        global summon shortcut
 scripts/
   build-app.sh        builds the .app bundle
   make-icon.swift     draws the app icon

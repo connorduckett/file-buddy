@@ -18,8 +18,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let window = WidgetWindow(model: model)
             self.model = model
             model.startAutomaticUpdateChecks()
-            window.orderFrontRegardless()
+            model.setUpHotKey()
             self.window = window
+            window.applyVisibility()
         }
     }
 
@@ -31,7 +32,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        window?.orderFrontRegardless()
+        // Opening the app again (Finder, Spotlight, Launchpad) brings a hidden widget to the middle of the screen.
+        MainActor.assumeIsolated {
+            guard let window else { return }
+            if window.isVisible { window.orderFrontRegardless(); return }
+            if let f = NSScreen.main?.visibleFrame { window.summon(to: NSPoint(x: f.midX, y: f.midY)) }
+        }
         return false
     }
 }

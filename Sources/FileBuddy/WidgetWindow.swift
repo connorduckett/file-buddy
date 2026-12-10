@@ -29,8 +29,13 @@ final class WidgetWindow: NSWindow {
     private static let levelKey = "widgetLevel"
 
     private(set) var isExpanded = false
+    /// True while the widget has been called to the cursor with the shortcut.
+    private(set) var isSummoned = false
     /// Screen point the widget is centred on while compact.
     private var anchor: NSPoint
+    /// Where the widget lives when it isn't summoned.
+    private var homeAnchor: NSPoint
+    private static let onlyWhenSummonedKey = "onlyWhenSummoned"
 
     init(model: WidgetModel) {
         let screen = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
@@ -40,6 +45,7 @@ final class WidgetWindow: NSWindow {
             if NSScreen.screens.contains(where: { $0.frame.contains(NSPoint(x: p.x + 80, y: p.y + 80)) }) { origin = p }
         }
         anchor = NSPoint(x: origin.x + Self.compactSize.width / 2, y: origin.y + Self.compactSize.height / 2)
+        homeAnchor = anchor
 
         super.init(contentRect: NSRect(origin: origin, size: Self.compactSize),
                    styleMask: [.borderless], backing: .buffered, defer: false)
@@ -63,7 +69,62 @@ final class WidgetWindow: NSWindow {
 
     func apply(level newLevel: WidgetLevel) {
         UserDefaults.standard.set(newLevel.rawValue, forKey: Self.levelKey)
-        level = newLevel.windowLevel
+        if !isSummoned { level = newLevel.windowLevel }
+    }
+
+    static var onlyWhenSummoned: Bool {
+        get { UserDefaults.standard.bool(forKey: onlyWhenSummonedKey) }
+        set { UserDefaults.standard.set(newValue, forKey: onlyWhenSummonedKey) }
+    }
+
+    /// Shows or hides the widget at home, following the "only when summoned" setting.
+    func applyVisibility() {
+        guard !isSummoned else { return }
+        if Self.onlyWhenSummoned { orderOut(nil) } else { orderFrontRegardless() }
+    }
+
+    private func compactFrame(around point: NSPoint) -> NSRect {
+        NSRect(x: point.x - Self.compactSize.width / 2, y: point.y - Self.compactSize.height / 2,
+               width: Self.compactSize.width, height: Self.compactSize.height)
+    }
+
+    /// Pops the widget up centred under `point` (the mouse), above everything.
+    func summon(to point: NSPoint) {
+        guard !isExpanded else { return }
+        if !isSummoned { homeAnchor = anchor }
+        isSummoned = true
+        var center = point
+        if let visible = (NSScreen.screens.first { $0.frame.contains(point) } ?? NSScreen.main)?.visibleFrame {
+            let hw = Self.compactSize.width / 2, hh = Self.compactSize.height / 2
+            center.x = min(max(center.x, visible.minX + hw), visible.maxX - hw)
+            center.y = min(max(center.y, visible.minY + hh), visible.maxY - hh)
+        }
+        anchor = center
+        setFrame(compactFrame(around: center), display: true)
+        level = .floating
+        alphaValue = 0
+        orderFrontRegardless()
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = 0.12
+            animator().alphaValue = 1
+        }
+    }
+
+    /// Returns a summoned widget to its home spot (or hides it, if it only shows when summoned).
+    func sendHome() {
+        guard isSummoned, !isExpanded else { return }
+        isSummoned = false
+        anchor = homeAnchor
+        NSAnimationContext.runAnimationGroup({ ctx in
+            ctx.duration = 0.15
+            animator().alphaValue = 0
+        }, completionHandler: { [weak self] in
+            guard let self, !self.isSummoned else { return }
+            self.setFrame(self.compactFrame(around: self.anchor), display: true)
+            self.level = Self.savedLevel.windowLevel
+            if Self.onlyWhenSummoned { self.orderOut(nil) }
+            self.alphaValue = 1
+        })
     }
 
     func setExpanded(_ expanded: Bool) {
@@ -83,9 +144,15 @@ final class WidgetWindow: NSWindow {
     /// Moves the compact widget (used by the drag gesture on the icon).
     func move(by delta: CGSize) {
         guard !isExpanded else { return }
+        if isSummoned {
+            // Dragging a summoned widget makes wherever it's dropped its new home.
+            isSummoned = false
+            level = Self.savedLevel.windowLevel
+        }
         let origin = NSPoint(x: frame.origin.x + delta.width, y: frame.origin.y + delta.height)
         setFrameOrigin(origin)
         anchor = NSPoint(x: origin.x + frame.width / 2, y: origin.y + frame.height / 2)
+        homeAnchor = anchor
     }
 
     func saveOrigin() {
