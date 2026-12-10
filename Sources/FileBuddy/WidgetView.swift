@@ -10,6 +10,7 @@ struct WidgetView: View {
         GeometryReader { geo in
             ZStack {
                 backdrop
+                dividers
                 // One glass container, so the format tiles bud out of the centre icon.
                 GlassGroup(spacing: 22) {
                     ZStack {
@@ -35,6 +36,30 @@ struct WidgetView: View {
             .scaleEffect(model.expanded ? 1 : 0.2)
             .opacity(model.expanded ? 1 : 0)
             .allowsHitTesting(model.expanded)
+    }
+
+    // MARK: Dividers
+
+    /// Thin spokes between neighbouring formats, fading out at both ends.
+    private var dividers: some View {
+        let count = model.targets.count
+        let inner: CGFloat = 100, outer: CGFloat = 194
+        return ZStack {
+            if count > 1 {
+                ForEach(0..<count, id: \.self) { i in
+                    Capsule()
+                        .fill(LinearGradient(colors: [.clear, Palette.mist.opacity(0.55), Palette.mist.opacity(0.55), .clear],
+                                             startPoint: .leading, endPoint: .trailing))
+                        .frame(width: outer - inner, height: 1.5)
+                        .offset(x: (inner + outer) / 2)
+                        .rotationEffect(.degrees(-90 + 360 * (Double(i) + 0.5) / Double(count)))
+                }
+            }
+        }
+        .scaleEffect(model.expanded ? 1 : 0.3)
+        .opacity(model.expanded ? 1 : 0)
+        .animation(.spring(response: 0.45, dampingFraction: 0.8).delay(model.expanded ? 0.08 : 0), value: model.expanded)
+        .allowsHitTesting(false)
     }
 
     // MARK: Format ring
@@ -136,7 +161,8 @@ struct WidgetView: View {
                 .exclusively(before: TapGesture().onEnded { model.centerTapped() })
         )
         .contextMenu { menu }
-        .help(model.phase == .idle ? "Drop a file here, or click to choose one" : "")
+        .help(model.phase == .idle ? "Drop a file here, or click to choose one"
+              : model.phase == .choosing ? "Click to cancel" : "")
     }
 
     @ViewBuilder private var menu: some View {
@@ -198,7 +224,7 @@ struct WidgetView: View {
             if let u = model.availableUpdate { return ("File Buddy", "Update \(u.version) available") }
             return ("File Buddy", nil)
         case .hovering: return (fileSummary, "Drag onto a format")
-        case .choosing: return (fileSummary, "Click a format · click icon to cancel")
+        case .choosing: return (fileSummary, "Pick a format")
         case .converting: return (model.status, nil)
         case .done: return (model.status, "Click to show in Finder")
         case .failed: return (model.status, nil)
@@ -220,7 +246,8 @@ struct WidgetView: View {
         .padding(.horizontal, 9)
         .padding(.vertical, 3)
         .liquidGlass(tint: Palette.navy, in: Capsule(), strength: 0.7)
-        .frame(maxWidth: model.expanded ? 220 : 150)
+        // Narrow enough to clear the side tiles in a six-format ring.
+        .frame(maxWidth: 150)
         .allowsHitTesting(false)
     }
 }

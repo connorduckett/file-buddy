@@ -12,7 +12,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var window: WidgetWindow?
     private var model: WidgetModel?
 
-    func applicationDidFinishLaunching(_ notification: Notification) {
+    // Set up before launch finishes: files opened with File Buddy while it was quit
+    // ("Open With", dropping on the app icon) arrive before applicationDidFinishLaunching.
+    func applicationWillFinishLaunching(_ notification: Notification) {
         MainActor.assumeIsolated {
             let model = WidgetModel()
             let window = WidgetWindow(model: model)
