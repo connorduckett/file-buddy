@@ -5,14 +5,18 @@ struct WidgetView: View {
     @ObservedObject var model: WidgetModel
     @AppStorage("widgetLevel") private var levelRaw = WidgetLevel.floating.rawValue
 
-    private var tint: Color { model.category?.tint ?? .accentColor }
 
     var body: some View {
         GeometryReader { geo in
             ZStack {
                 backdrop
-                ring
-                centerIcon
+                // One glass container, so the format tiles bud out of the centre icon.
+                GlassGroup(spacing: 22) {
+                    ZStack {
+                        ring
+                        centerIcon
+                    }
+                }
                 caption.offset(y: 64)
             }
             .frame(width: geo.size.width, height: geo.size.height)
@@ -24,10 +28,10 @@ struct WidgetView: View {
     private var backdrop: some View {
         Circle()
             .fill(.ultraThinMaterial)
-            .overlay(Circle().fill(tint.opacity(0.10)))
-            .overlay(Circle().strokeBorder(.white.opacity(0.25), lineWidth: 1))
+            .overlay(Circle().fill(Palette.navy.opacity(0.14)))
+            .overlay(Circle().strokeBorder(Palette.mist.opacity(0.35), lineWidth: 1))
             .frame(width: 404, height: 404)
-            .shadow(color: .black.opacity(0.3), radius: 16, y: 6)
+            .shadow(color: Palette.navy.opacity(0.35), radius: 18, y: 6)
             .scaleEffect(model.expanded ? 1 : 0.2)
             .opacity(model.expanded ? 1 : 0)
             .allowsHitTesting(model.expanded)
@@ -40,7 +44,7 @@ struct WidgetView: View {
         return ZStack {
             ForEach(Array(targets.enumerated()), id: \.element.id) { index, target in
                 let offset = model.tileOffset(index: index, count: targets.count)
-                TileView(target: target, tint: target.id.hasPrefix("video.") && target.alwaysShow ? FileCategory.audio.tint : tint,
+                TileView(target: target, tint: target.id.hasPrefix("video.") && target.alwaysShow ? Palette.slate : Palette.blue,
                          hovered: model.hovered == target.id)
                     .onHover { inside in
                         guard model.phase == .choosing else { return }
@@ -61,19 +65,8 @@ struct WidgetView: View {
 
     // MARK: Centre icon
 
-    private var iconGradient: LinearGradient {
-        let colors: [Color]
-        switch model.phase {
-        case .done: colors = [Color(red: 0.25, green: 0.85, blue: 0.45), Color(red: 0.10, green: 0.60, blue: 0.35)]
-        case .failed: colors = [Color(red: 1.0, green: 0.40, blue: 0.40), Color(red: 0.75, green: 0.15, blue: 0.20)]
-        default:
-            if let c = model.category, model.phase != .idle {
-                colors = [c.tint, c.tint.opacity(0.75)]
-            } else {
-                colors = [Color(red: 0.30, green: 0.55, blue: 1.0), Color(red: 0.55, green: 0.30, blue: 0.95)]
-            }
-        }
-        return LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
+    private var iconTint: Color {
+        model.phase == .failed ? Palette.slate : Palette.blue
     }
 
     private var iconSymbol: String {
@@ -87,17 +80,8 @@ struct WidgetView: View {
 
     private var centerIcon: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .fill(iconGradient)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .fill(LinearGradient(colors: [.white.opacity(0.35), .clear], startPoint: .top, endPoint: .center))
-                )
-                .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(.white.opacity(0.3), lineWidth: 1))
-                .shadow(color: .black.opacity(0.35), radius: 8, y: 4)
-
             if model.phase == .converting {
-                Circle().stroke(.white.opacity(0.25), lineWidth: 5).frame(width: 58, height: 58)
+                Circle().stroke(Palette.mist.opacity(0.3), lineWidth: 5).frame(width: 58, height: 58)
                 Circle()
                     .trim(from: 0, to: max(0.02, model.progress))
                     .stroke(.white, style: StrokeStyle(lineWidth: 5, lineCap: .round))
@@ -116,13 +100,16 @@ struct WidgetView: View {
             }
         }
         .frame(width: 84, height: 84)
+        // Glass behind the glyph — the glyph is the glass view's own content, so it stays on top.
+        .liquidGlass(tint: iconTint, in: RoundedRectangle(cornerRadius: 24, style: .continuous), interactive: true)
         .overlay(alignment: .topTrailing) {
             if model.availableUpdate != nil && model.phase == .idle {
                 Image(systemName: "arrow.down.circle.fill")
                     .font(.system(size: 22, weight: .bold))
                     .symbolRenderingMode(.palette)
-                    .foregroundStyle(.white, Color(red: 1.0, green: 0.35, blue: 0.3))
+                    .foregroundStyle(.white, Palette.blue)
                     .background(Circle().fill(.white).padding(2))
+                    .shadow(color: Palette.navy.opacity(0.4), radius: 3, y: 1)
                     .offset(x: 8, y: -8)
                     .help("A new version is available — right-click to update")
                     .onTapGesture { if let u = model.availableUpdate { model.promptToInstall(u) } }
@@ -232,7 +219,7 @@ struct WidgetView: View {
         .foregroundStyle(.white)
         .padding(.horizontal, 9)
         .padding(.vertical, 3)
-        .background(Capsule().fill(.black.opacity(0.45)))
+        .liquidGlass(tint: Palette.navy, in: Capsule(), strength: 0.7)
         .frame(maxWidth: model.expanded ? 220 : 150)
         .allowsHitTesting(false)
     }
@@ -256,15 +243,12 @@ struct TileView: View {
         .foregroundStyle(.white)
         .padding(.horizontal, 4)
         .frame(width: WidgetModel.tileSize, height: WidgetModel.tileSize)
-        .background(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(LinearGradient(colors: [tint, tint.opacity(0.7)], startPoint: .topLeading, endPoint: .bottomTrailing))
-        )
+        .liquidGlass(tint: tint, in: RoundedRectangle(cornerRadius: 20, style: .continuous),
+                     strength: hovered ? 0.95 : 0.6)
         .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(.white.opacity(hovered ? 0.95 : 0.25), lineWidth: hovered ? 3 : 1)
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .strokeBorder(.white.opacity(hovered ? 0.9 : 0), lineWidth: 2.5)
         )
-        .shadow(color: .black.opacity(hovered ? 0.4 : 0.25), radius: hovered ? 10 : 5, y: 3)
         .scaleEffect(hovered ? 1.16 : 1)
         .contentShape(Rectangle())
     }

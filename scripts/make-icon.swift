@@ -23,10 +23,18 @@ NSColor.black.setFill()
 shape.fill()
 NSGraphicsContext.restoreGraphicsState()
 
-NSGradient(colors: [NSColor(red: 0.30, green: 0.55, blue: 1.0, alpha: 1),
-                    NSColor(red: 0.55, green: 0.30, blue: 0.95, alpha: 1)])!.draw(in: shape, angle: -45)
-NSGradient(colors: [NSColor.white.withAlphaComponent(0.30), NSColor.white.withAlphaComponent(0)])!
-    .draw(in: shape, angle: -90)
+// Palette: navy #002D62 → blue #0047AB, with a glassy top sheen and rim.
+NSGradient(colors: [NSColor(red: 0x00/255, green: 0x47/255, blue: 0xAB/255, alpha: 1),
+                    NSColor(red: 0x00/255, green: 0x2D/255, blue: 0x62/255, alpha: 1)])!.draw(in: shape, angle: -60)
+NSGraphicsContext.saveGraphicsState()
+shape.addClip()
+let sheen = NSBezierPath(ovalIn: NSRect(x: rect.minX - 120, y: rect.midY + 40, width: rect.width + 240, height: rect.height))
+NSGradient(colors: [NSColor.white.withAlphaComponent(0.32), NSColor.white.withAlphaComponent(0.04)])!.draw(in: sheen, angle: -90)
+NSGraphicsContext.restoreGraphicsState()
+let rim = NSBezierPath(roundedRect: rect.insetBy(dx: 6, dy: 6), xRadius: 180, yRadius: 180)
+rim.lineWidth = 10
+NSColor(red: 0xE9/255, green: 0xEC/255, blue: 0xEF/255, alpha: 0.45).setStroke()
+rim.stroke()
 
 let config = NSImage.SymbolConfiguration(pointSize: 430, weight: .semibold)
     .applying(.init(paletteColors: [.white]))

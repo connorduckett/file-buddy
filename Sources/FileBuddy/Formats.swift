@@ -24,15 +24,6 @@ enum FileCategory: String, CaseIterable {
         }
     }
 
-    var tint: Color {
-        switch self {
-        case .image: return Color(red: 0.98, green: 0.55, blue: 0.20)
-        case .pdf: return Color(red: 0.90, green: 0.25, blue: 0.30)
-        case .audio: return Color(red: 0.20, green: 0.75, blue: 0.55)
-        case .video: return Color(red: 0.45, green: 0.40, blue: 0.95)
-        }
-    }
-
     var targets: [TargetFormat] {
         switch self {
         case .image:
