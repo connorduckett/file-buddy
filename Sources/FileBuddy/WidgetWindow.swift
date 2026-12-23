@@ -22,7 +22,8 @@ enum WidgetLevel: String, CaseIterable {
 }
 
 /// Borderless, transparent window. Grows around its centre to show the format ring.
-final class WidgetWindow: NSWindow {
+/// A non-activating panel, like Spotlight: it can take ⌘V without pulling you out of the app you're in.
+final class WidgetWindow: NSPanel {
     static let compactSize = NSSize(width: 160, height: 160)
     static let expandedSize = NSSize(width: 420, height: 420)
     private static let originKey = "widgetOrigin"
@@ -48,10 +49,11 @@ final class WidgetWindow: NSWindow {
         homeAnchor = anchor
 
         super.init(contentRect: NSRect(origin: origin, size: Self.compactSize),
-                   styleMask: [.borderless], backing: .buffered, defer: false)
+                   styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         isOpaque = false
         backgroundColor = .clear
         hasShadow = false
+        hidesOnDeactivate = false
         isReleasedWhenClosed = false
         collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
         level = Self.savedLevel.windowLevel
@@ -59,9 +61,21 @@ final class WidgetWindow: NSWindow {
         let hosting = NSHostingView(rootView: WidgetView(model: model))
         contentView = DropContainerView(model: model, content: hosting)
         model.window = self
+        self.model = model
     }
 
     override var canBecomeKey: Bool { true }
+
+    private weak var model: WidgetModel?
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command,
+           event.charactersIgnoringModifiers?.lowercased() == "v" {
+            model?.paste()
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
 
     static var savedLevel: WidgetLevel {
         WidgetLevel(rawValue: UserDefaults.standard.string(forKey: levelKey) ?? "") ?? .floating
@@ -104,6 +118,8 @@ final class WidgetWindow: NSWindow {
         level = .floating
         alphaValue = 0
         orderFrontRegardless()
+        // Ready for ⌘V, unless something is being dragged.
+        if NSEvent.pressedMouseButtons == 0 { makeKey() }
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = 0.12
             animator().alphaValue = 1
@@ -122,7 +138,8 @@ final class WidgetWindow: NSWindow {
             guard let self, !self.isSummoned else { return }
             self.setFrame(self.compactFrame(around: self.anchor), display: true)
             self.level = Self.savedLevel.windowLevel
-            if Self.onlyWhenSummoned { self.orderOut(nil) }
+            self.orderOut(nil)   // also hands the keyboard back
+            if !Self.onlyWhenSummoned { self.orderFrontRegardless() }
             self.alphaValue = 1
         })
     }
@@ -175,14 +192,20 @@ final class DropContainerView: NSView {
         addSubview(content)
         // Make sure drags land here, not on the SwiftUI view.
         content.unregisterDraggedTypes()
-        registerForDraggedTypes([.fileURL])
+        registerForDraggedTypes([.fileURL, .URL, .string])
     }
 
     required init?(coder: NSCoder) { fatalError() }
 
     private func urls(_ info: NSDraggingInfo) -> [URL] {
-        info.draggingPasteboard.readObjects(forClasses: [NSURL.self],
-                                            options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+        info.draggingPasteboard.fileBuddyURLs
+    }
+
+    /// Browsers may offer a link only as .link or .generic; answering .copy would refuse the drop.
+    private func allowed(_ operation: NSDragOperation, _ info: NSDraggingInfo) -> NSDragOperation {
+        guard operation == .copy else { return operation }
+        let mask = info.draggingSourceOperationMask
+        return [.copy, .link, .generic].first { mask.contains($0) } ?? []
     }
 
     private func point(_ info: NSDraggingInfo) -> CGPoint {
@@ -191,11 +214,11 @@ final class DropContainerView: NSView {
     }
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
-        MainActor.assumeIsolated { model.dragEntered(urls: urls(sender)) }
+        MainActor.assumeIsolated { allowed(model.dragEntered(urls: urls(sender)), sender) }
     }
 
     override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
-        MainActor.assumeIsolated { model.dragMoved(point: point(sender), size: bounds.size) }
+        MainActor.assumeIsolated { allowed(model.dragMoved(point: point(sender), size: bounds.size), sender) }
     }
 
     override func draggingExited(_ sender: NSDraggingInfo?) {

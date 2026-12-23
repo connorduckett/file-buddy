@@ -10,6 +10,7 @@ Drag a file onto the widget and it opens into a ring of formats that fit that ki
 | **PDF** | PNG · JPEG · TIFF · HEIC (one image per page) · TXT |
 | **Audio** (WAV, AIFF, MP3, M4A, FLAC, OGG…) | MP3 · WAV · AIFF · M4A (AAC) · FLAC · ALAC · OGG (Opus) |
 | **Video** (MP4, MOV, MKV, WebM, AVI, MPG…) | MP4 · MOV · MKV · WebM · M4V · GIF · MP3/WAV (audio only) |
+| **YouTube link** | MP4 (whole video) · MP3 · WAV · M4A (audio only) |
 
 ## Using it
 
@@ -19,20 +20,23 @@ Drag a file onto the widget and it opens into a ring of formats that fit that ki
 - **Drag the icon** to move the widget. It remembers where you put it.
 - **Drop several files** of the same kind to convert them all. Several photos converted to PDF become one PDF with one page each.
 - When it finishes, the icon turns green. Click it to show the file in Finder.
+- **Download from YouTube.** Drag a video link onto the widget, or copy one and choose **Paste YouTube Link** from the right-click menu. You can also press the summon shortcut and then **⌘V**. Pick MP4 for the whole video, or MP3, WAV or M4A for just the audio. Downloads are saved to your Downloads folder.
 - **Summon it with a shortcut.** Press **⌃⌥F** (Control-Option-F) while holding a file. File Buddy pops up right under your cursor, ready for the drop. When the conversion finishes, it goes back to its spot. If you don't drop anything, press the shortcut again or wait 8 seconds and it goes back by itself. You can switch to ⌃⌥Space or ⌃⌥D, or turn the shortcut off, from the right-click menu.
 - **Only Show When Summoned** (right-click menu) keeps the widget hidden until you press the shortcut. Opening File Buddy from Finder or Spotlight also brings it back.
-- **Right-click the icon** for: Choose Files, Cancel Conversion, window position (Always on Top / Normal / On Desktop), Shortcut to Summon, Only Show When Summoned, Open at Login, Check for Updates, Quit.
+- **Right-click the icon** for: Choose Files, Paste YouTube Link, Cancel Conversion, window position (Always on Top / Normal / On Desktop), Shortcut to Summon, Only Show When Summoned, Open at Login, Check for Updates, Quit.
 
 ### Conversion details
 
 - **Video:** when the streams already suit the new container (for example H.264/AAC MP4 → MOV or MKV), File Buddy copies them without re-encoding, which is fast and keeps full quality. Otherwise it re-encodes to H.264 (CRF 18) + AAC 192k, or VP9 + Opus for WebM.
 - **Audio:** WAV and AIFF keep 24-bit when the source is 24-bit or float, otherwise 16-bit. MP3 is 320 kbps, M4A is AAC 256 kbps, and OGG is Opus 192 kbps.
+- **YouTube:** MP4 downloads prefer H.264, which YouTube offers up to 1080p, because it plays nearly everywhere. Only single videos are downloaded, never whole playlists. Download only what you have the rights or permission to use.
 - **PDF:** pages are rendered at 200 dpi. A PDF with several pages becomes a folder of numbered images.
 
 ## Requirements
 
 - macOS 14 or later
 - [ffmpeg](https://ffmpeg.org) for audio and video (`brew install ffmpeg`). Photos and PDFs don't need it.
+- [yt-dlp](https://github.com/yt-dlp/yt-dlp) for YouTube links (`brew install yt-dlp deno`). If downloads stop working, run `brew upgrade yt-dlp`.
 - Swift (Xcode or the Command Line Tools) to build
 
 ## Build & install
@@ -84,6 +88,7 @@ Sources/FileBuddy/
   WidgetWindow.swift  borderless window + drop target
   WidgetView.swift    SwiftUI widget and format ring
   Updater.swift       GitHub Releases update check + install
+  LinkDownloader.swift  YouTube links + yt-dlp
   HotKey.swift        global summon shortcut
 scripts/
   build-app.sh        builds the .app bundle

@@ -26,17 +26,24 @@ final class Converter: @unchecked Sendable {
     private let lock = NSLock()
     private var process: Process?
     private var isCancelled = false
+    private let downloader: LinkDownloader
+
+    init(downloadFolder: URL = .downloadsDirectory) {
+        downloader = LinkDownloader(destination: downloadFolder)
+    }
 
     func cancel() {
         lock.lock(); defer { lock.unlock() }
         isCancelled = true
         process?.terminate()
+        downloader.cancel()
     }
 
     /// Converts every file. `progress` receives overall progress 0...1 and the index of the current file.
     func convert(files: [URL], category: FileCategory, target: TargetFormat,
                  progress: @escaping @Sendable (Double, Int) -> Void) async throws -> [URL] {
         lock.withLock { isCancelled = false }
+        downloader.prepare()
         var outputs: [URL] = []
 
         // Several images into PDF → one combined PDF.
@@ -61,6 +68,8 @@ final class Converter: @unchecked Sendable {
                 outputs.append(contentsOf: try ImageTools.convertPDF(file, to: target, progress: report))
             case .audio, .video:
                 outputs.append(try await convertMedia(file, category: category, target: target, progress: report))
+            case .link:
+                outputs.append(try await downloader.download(file, to: target, progress: report))
             }
             report(1)
         }
@@ -102,7 +111,7 @@ final class Converter: @unchecked Sendable {
     static var ffmpegURL: URL? { findTool("ffmpeg") }
     static var ffprobeURL: URL? { findTool("ffprobe") }
 
-    private static func findTool(_ name: String) -> URL? {
+    static func findTool(_ name: String) -> URL? {
         var dirs = ["/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin", "/usr/bin"]
         if let path = ProcessInfo.processInfo.environment["PATH"] {
             dirs += path.split(separator: ":").map(String.init)

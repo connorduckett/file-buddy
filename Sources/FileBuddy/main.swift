@@ -2,6 +2,7 @@ import AppKit
 
 // Command-line mode, handy for testing and scripting:
 //   FileBuddy --convert <format-id> <file> [file...]     e.g. --convert audio.mp3 song.wav
+//   FileBuddy --convert link.mp3 <youtube link>           saves to the current folder
 //   FileBuddy --formats                                   lists format ids
 let args = CommandLine.arguments
 if args.count > 1, ["--convert", "--formats", "--check-updates", "--update"].contains(args[1]) {
@@ -84,7 +85,7 @@ enum CLI {
             fputs("usage: FileBuddy --convert <format-id> <file>...   |   FileBuddy --formats\n", stderr)
             exit(2)
         }
-        let files = args.dropFirst(2).map { URL(fileURLWithPath: $0).standardizedFileURL }
+        let files = args.dropFirst(2).map { YouTubeLink.find(in: $0) ?? URL(fileURLWithPath: $0).standardizedFileURL }
         guard let category = files.first.flatMap(FileCategory.detect) else {
             fputs("Unsupported file type: \(files.first?.path ?? "")\n", stderr)
             exit(2)
@@ -95,7 +96,7 @@ enum CLI {
         }
         Task.detached {
             do {
-                let outs = try await Converter().convert(files: files, category: category, target: target) { _, _ in }
+                let outs = try await Converter(downloadFolder: .currentDirectory()).convert(files: files, category: category, target: target) { _, _ in }
                 outs.forEach { print($0.path) }
                 exit(0)
             } catch {

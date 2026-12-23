@@ -5,6 +5,8 @@ import UniformTypeIdentifiers
 /// The kind of file that was dropped. Decides which formats the widget offers.
 enum FileCategory: String, CaseIterable {
     case image, pdf, audio, video
+    /// A YouTube link rather than a file.
+    case link
 
     var title: String {
         switch self {
@@ -12,6 +14,7 @@ enum FileCategory: String, CaseIterable {
         case .pdf: return "PDF"
         case .audio: return "Audio"
         case .video: return "Video"
+        case .link: return "YouTube"
         }
     }
 
@@ -21,6 +24,7 @@ enum FileCategory: String, CaseIterable {
         case .pdf: return "doc.richtext.fill"
         case .audio: return "waveform"
         case .video: return "film.fill"
+        case .link: return "play.rectangle.fill"
         }
     }
 
@@ -65,6 +69,13 @@ enum FileCategory: String, CaseIterable {
                 .init(id: "video.mp3", label: "MP3", ext: "mp3", detail: "Audio only", alwaysShow: true),
                 .init(id: "video.wav", label: "WAV", ext: "wav", detail: "Audio only", alwaysShow: true),
             ]
+        case .link:
+            return [
+                .init(id: "link.mp4", label: "MP4", ext: "mp4", detail: "Whole video"),
+                .init(id: "link.mp3", label: "MP3", ext: "mp3", detail: "Audio only"),
+                .init(id: "link.wav", label: "WAV", ext: "wav", detail: "Audio only"),
+                .init(id: "link.m4a", label: "M4A", ext: "m4a", detail: "Audio only"),
+            ]
         }
     }
 
@@ -89,6 +100,7 @@ enum FileCategory: String, CaseIterable {
     private static let extraImage: Set<String> = ["webp", "heic", "heif", "avif", "dng", "cr2", "cr3", "nef", "arw"]
 
     static func detect(_ url: URL) -> FileCategory? {
+        guard url.isFileURL else { return YouTubeLink.canonical(url) == nil ? nil : .link }
         let ext = url.pathExtension.lowercased()
         if ext == "pdf" { return .pdf }
         if extraVideo.contains(ext) { return .video }
@@ -112,6 +124,9 @@ struct TargetFormat: Identifiable, Hashable {
     let ext: String
     let detail: String
     var alwaysShow: Bool = false
+
+    /// Pulls just the sound out of a video or link; drawn in slate to stand apart.
+    var isAudioOnly: Bool { detail == "Audio only" }
 
     static func find(_ id: String) -> TargetFormat? {
         FileCategory.allCases.lazy.flatMap(\.targets).first { $0.id == id }

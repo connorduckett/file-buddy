@@ -70,7 +70,7 @@ struct WidgetView: View {
         return ZStack {
             ForEach(Array(targets.enumerated()), id: \.element.id) { index, target in
                 let offset = model.tileOffset(index: index, count: targets.count)
-                TileView(target: target, tint: target.id.hasPrefix("video.") && target.alwaysShow ? Palette.slate : Palette.blue,
+                TileView(target: target, tint: target.isAudioOnly ? Palette.slate : Palette.blue,
                          hovered: model.hovered == target.id)
                     .onHover { inside in
                         guard model.phase == .choosing else { return }
@@ -163,14 +163,16 @@ struct WidgetView: View {
                 .exclusively(before: TapGesture().onEnded { model.centerTapped() })
         )
         .contextMenu { menu }
-        .help(model.phase == .idle ? "Drop a file here, or click to choose one"
+        .help(model.phase == .idle ? "Drop a file or YouTube link here, or click to choose a file"
               : model.phase == .choosing ? "Click to cancel" : "")
     }
 
     @ViewBuilder private var menu: some View {
         Button("Choose Files…") { model.chooseFiles() }
+        Button("Paste YouTube Link") { model.paste() }
+            .disabled(model.phase == .converting)
         if model.phase == .converting {
-            Button("Cancel Conversion") { model.cancelConversion() }
+            Button(model.category == .link ? "Cancel Download" : "Cancel Conversion") { model.cancelConversion() }
         }
         Divider()
         Picker("Window Position", selection: Binding(
@@ -215,6 +217,7 @@ struct WidgetView: View {
 
     private var fileSummary: String {
         guard let first = model.files.first else { return "" }
+        if model.category == .link { return "YouTube video" }
         if model.files.count == 1 { return first.lastPathComponent }
         return "\(model.files.count) \(model.category?.title.lowercased() ?? "file") files"
     }

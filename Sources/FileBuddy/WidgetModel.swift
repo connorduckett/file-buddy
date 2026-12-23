@@ -136,6 +136,17 @@ final class WidgetModel: ObservableObject {
         open(panel.urls)
     }
 
+    /// ⌘V or the menu: a YouTube link (or files) from the clipboard.
+    func paste() {
+        guard phase != .converting else { return }
+        let urls = NSPasteboard.general.fileBuddyURLs
+        guard !accept(urls).isEmpty else {
+            alert("Nothing to paste", "Copy a link to a YouTube video first, then paste it here.")
+            return
+        }
+        open(urls)
+    }
+
     /// Shows the format ring for files that arrived without a drag (open panel, Open With…).
     func open(_ urls: [URL]) {
         guard phase != .converting else { return }
@@ -166,7 +177,7 @@ final class WidgetModel: ObservableObject {
     func showError() {
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
-        alert.messageText = "Conversion failed"
+        alert.messageText = category == .link ? "Download failed" : "Conversion failed"
         alert.informativeText = errorMessage
         alert.alertStyle = .warning
         alert.runModal()
@@ -251,7 +262,7 @@ final class WidgetModel: ObservableObject {
         phase = .converting
         hovered = nil
         progress = 0
-        status = files.count > 1 ? "1 of \(files.count)" : "Converting"
+        status = files.count > 1 ? "1 of \(files.count)" : category == .link ? "Contacting YouTube…" : "Converting"
         collapse()
 
         let converter = self.converter
@@ -263,6 +274,7 @@ final class WidgetModel: ObservableObject {
                             guard let self else { return }
                             self.progress = p
                             if files.count > 1 { self.status = "\(i + 1) of \(files.count)" }
+                            else if category == .link && p > 0 { self.status = p < 0.95 ? "Downloading" : "Finishing up" }
                         }
                     }
                 }.value
