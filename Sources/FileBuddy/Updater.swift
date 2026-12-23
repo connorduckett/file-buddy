@@ -45,6 +45,8 @@ enum Updater {
     /// Returns the latest release if it's newer than this build, otherwise nil.
     static func checkForUpdate() async throws -> Release? {
         var request = URLRequest(url: URL(string: "https://api.github.com/repos/\(repo)/releases/latest")!)
+        // GitHub lets responses be reused for 60 s, which would hide a release published moments ago.
+        request.cachePolicy = .reloadIgnoringLocalCacheData
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         authorize(&request)
         let (data, response) = try await URLSession.shared.data(for: request)
